@@ -19,11 +19,13 @@ Manuel Başlat → Ayarlar → Veriyi Oku (Sheets) → Veriyi Özetle → Ajan T
 
 | Ajan | Görev | Model | Ücret |
 |---|---|---|---|
-| 📊 Analist | Trend, oran, aykırı değer | Claude Sonnet 5.5 | Ücretli |
-| 🧐 Şüpheci | İddiaları çürütmeye çalışır, veri hatası arar | Claude Sonnet 5.5 | Ücretli |
-| 🎯 Stratejist | Aksiyon önerir | Google Gemini 2.5 Flash | Ücretsiz katman |
-| 🔭 Bağlam Uzmanı | Mevsimsellik, sektör bağlamı | Groq · Llama 3.3 70B | Ücretsiz katman |
-| ⚖️ Hakem | Turları yönetir, final raporu yazar | Claude Opus 5.5 | Ücretli |
+| 📊 Analist | Trend, oran, aykırı değer | Groq · GPT-OSS 120B | Ücretsiz |
+| 🧐 Şüpheci | İddiaları çürütmeye çalışır, veri hatası arar | Google Gemini 2.5 Flash | Ücretsiz |
+| 🎯 Stratejist | Aksiyon önerir | Groq · Qwen 3.8 27B | Ücretsiz |
+| 🔭 Bağlam Uzmanı | Mevsimsellik, sektör bağlamı | Groq · GPT-OSS 20B | Ücretsiz |
+| ⚖️ Hakem | Turları yönetir, final raporu yazar | Google Gemini 2.5 Flash | Ücretsiz |
+
+Varsayılan kurulum tamamen ücretsizdir; sadece Gemini ve Groq anahtarları gerekir. Claude API kredisi yüklerseniz hakemi `claude-opus-5-5`, ajanları `claude-sonnet-5-5` yaparak kaliteyi artırabilirsiniz (Claude Pro aboneliği API kredisi içermez).
 
 Roller ve modeller **Ajan Tanımları** node'unda tek bir listede durur. Ajan eklemek, silmek ya da modelini değiştirmek için sadece o listeyi düzenlemeniz yeterli. Tamamen yerel ve ücretsiz bir ajan için Ollama, ek ücretsiz modeller için OpenRouter da desteklenir.
 
@@ -46,7 +48,7 @@ Roller ve modeller **Ajan Tanımları** node'unda tek bir listede durur. Ajan ek
 
 | Anahtar | Nereden | Ücret |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | https://platform.claude.com → API Keys | Ücretli (kredi yüklemeniz gerekir) |
+| `ANTHROPIC_API_KEY` | https://platform.claude.com → API Keys | İsteğe bağlı, ücretli (kredi yüklemeniz gerekir) |
 | `GEMINI_API_KEY` | https://aistudio.google.com/apikey | Ücretsiz |
 | `GROQ_API_KEY` | https://console.groq.com/keys | Ücretsiz |
 

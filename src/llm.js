@@ -50,7 +50,8 @@ async function llmCagir(opts) {
     };
     body = {
       model,
-      max_tokens: opts.maxToken || 16000,
+      // Akışsız (non-streaming) isteklerde zaman aşımına düşmemek için en fazla 16000
+      max_tokens: Math.min(opts.maxToken || 16000, 16000),
       system: sistem,
       messages: [{ role: 'user', content: kullanici }],
       fallbacks: 'default',
@@ -69,11 +70,29 @@ async function llmCagir(opts) {
       if (!key) throw new Error(s.anahtar + ' tanımlı değil (.env dosyasını kontrol edin)');
       headers.authorization = 'Bearer ' + key;
     }
+    let sistemMetni = sistem;
+    if (opts.jsonSema) {
+      sistemMetni += '\n\nYANIT BİÇİMİ: Yanıtını yalnızca aşağıdaki JSON şemasına uyan geçerli bir JSON nesnesi olarak ver. '
+        + 'JSON dışında hiçbir metin, açıklama veya kod bloğu yazma.\n' + JSON.stringify(opts.jsonSema);
+    }
     body = {
       model,
       max_tokens: opts.maxToken || 4000,
-      messages: [{ role: 'system', content: sistem }, { role: 'user', content: kullanici }],
+      messages: [{ role: 'system', content: sistemMetni }, { role: 'user', content: kullanici }],
     };
+    // Düşünme (reasoning) ayarları: düşünme token'ları max_tokens'a dahil olduğu için cevap kesilmesin diye sınırlanır
+    if (saglayici === 'gemini') {
+      body.reasoning_effort = opts.efor === 'high' ? 'medium' : 'low';
+    } else if (saglayici === 'groq' && /gpt-oss/.test(model)) {
+      body.reasoning_effort = opts.efor === 'high' ? 'medium' : 'low';
+    } else if (saglayici === 'groq' && /qwen/.test(model)) {
+      body.reasoning_format = 'hidden';
+    }
+    if (opts.jsonSema) {
+      body.response_format = saglayici === 'gemini'
+        ? { type: 'json_schema', json_schema: { name: 'cikti', schema: opts.jsonSema } }
+        : { type: 'json_object' };
+    }
   }
 
   // Ücretsiz katmanlarda hız limiti (429) sık görülür -> bekleyip tekrar dene

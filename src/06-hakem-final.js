@@ -76,6 +76,7 @@ const yanit = await llmCagir({
   saglayici: durum.hakem.saglayici,
   model: durum.hakem.model,
   efor: 'high',
+  maxToken: 32000,
   jsonSema: FINAL_SEMASI,
   sistem: `Sen bir yapay zeka münazarasının tarafsız hakemisin. Münazara bitti; şimdi final raporu yazıyorsun.
 Kurallar:

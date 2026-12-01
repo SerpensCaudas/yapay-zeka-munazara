@@ -5,8 +5,8 @@
 
 function veriBaglami(durum, ajan) {
   let metin = `ANALİZ SORUSU: ${durum.soru}\n\n${durum.veriOzeti}`;
-  // Ham veri sadece büyük bağlam penceresi olan Claude ajanlarına verilir (ücretsiz modellerin token limiti düşük)
-  if (durum.hamVeriCsv && ajan.saglayici === 'claude') {
+  // Ham veri sadece büyük bağlam penceresi olan modellere (Claude, Gemini) verilir; Groq'un dakikalık token limiti düşük
+  if (durum.hamVeriCsv && (ajan.saglayici === 'claude' || ajan.saglayici === 'gemini')) {
     metin += `\n\n## HAM VERİNİN TAMAMI (CSV) - iddiaları buradan doğrulayabilirsin\n${durum.hamVeriCsv}`;
   }
   return metin;
@@ -64,7 +64,7 @@ const sonuclar = await Promise.allSettled(durum.ajanlar.map((ajan) => llmCagir({
   model: ajan.model,
   sistem: `Sen "${ajan.ad}" adlı bir yapay zeka ajanısın ve bir veri seti hakkında diğer ajanlarla münazara ediyorsun.\n\n${ajan.persona}\n\n${durum.ortakKurallar}`,
   kullanici: kullaniciMesaji(durum, ajan, turNo),
-  maxToken: ajan.saglayici === 'claude' ? 16000 : 2500,
+  maxToken: ajan.saglayici === 'claude' ? 16000 : ajan.saglayici === 'gemini' ? 8000 : 4000,
   efor: 'medium',
 })));
 
