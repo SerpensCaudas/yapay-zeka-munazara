@@ -3,8 +3,10 @@
 // Tur 1+: her ajan diğerlerinin son tur mesajlarını ve hakemin notlarını okuyup yanıt verir.
 // Tüm ajanlar aynı anda (paralel) çalışır.
 
-function veriBaglami(durum, ajan) {
-  let metin = `ANALİZ SORUSU: ${durum.soru}\n\n${durum.veriOzeti}`;
+function veriBaglami(durum, ajan, kompakt) {
+  // Kompakt modda (düşük token limitli sağlayıcılar, münazara turları) örnek satırlar çıkarılır
+  const ozet = kompakt ? durum.veriOzeti.split('\n## İlk ')[0] : durum.veriOzeti;
+  let metin = `ANALİZ SORUSU: ${durum.soru}\n\n${ozet}`;
   // Ham veri sadece büyük bağlam penceresi olan modellere (Claude, Gemini) verilir; Groq'un dakikalık token limiti düşük
   if (durum.hamVeriCsv && (ajan.saglayici === 'claude' || ajan.saglayici === 'gemini')) {
     metin += `\n\n## HAM VERİNİN TAMAMI (CSV) - iddiaları buradan doğrulayabilirsin\n${durum.hamVeriCsv}`;
@@ -21,8 +23,17 @@ function hakemNotuMetni(not) {
   return satirlar.join('\n');
 }
 
+// Bir mesajın "GÜNCEL POZİSYON" bölümünü (yoksa kısaltılmış halini) döndürür
+function pozisyonOzeti(icerik, sinir = 900) {
+  const i = icerik.lastIndexOf('GÜNCEL POZİSYON');
+  const parca = i >= 0 ? icerik.slice(i) : icerik;
+  return parca.length > sinir ? parca.slice(0, sinir) + '…' : parca;
+}
+
 function kullaniciMesaji(durum, ajan, turNo) {
-  const baglam = veriBaglami(durum, ajan);
+  // Dakikalık token limiti düşük sağlayıcılarda (Groq vb.) münazara turlarında kısaltılmış bağlam gönderilir
+  const kompakt = turNo > 0 && !(ajan.saglayici === 'claude' || ajan.saglayici === 'gemini');
+  const baglam = veriBaglami(durum, ajan, kompakt);
   if (turNo === 0) {
     return `${baglam}
 
@@ -32,21 +43,25 @@ Diğer ajanların görüşlerini henüz görmüyorsun. Veriyi kendi rolünün ba
 En önemli 3-5 bulguyu rakamlarla yaz. Verideki olası sorunları (eksik değer, aykırı değer, şüpheli kayıt) da belirt.`;
   }
   const oncekiTur = turNo - 1;
-  const kendi = durum.mesajlar.find((m) => m.tur === oncekiTur && m.ajan === ajan.ad && !m.hata);
-  const digerleri = durum.mesajlar.filter((m) => m.tur === oncekiTur && m.ajan !== ajan.ad && !m.hata);
+  // Son turda yanıt veremeyen ajanlar için en son başarılı mesajları kullan
+  const sonMesaj = (ad) => durum.mesajlar.filter((m) => m.ajan === ad && !m.hata && m.tur <= oncekiTur).pop();
+  const kendi = sonMesaj(ajan.ad);
+  const digerleri = durum.ajanlar.filter((a) => a.ad !== ajan.ad).map((a) => sonMesaj(a.ad)).filter(Boolean);
   const sonNot = durum.hakemNotlari[durum.hakemNotlari.length - 1];
+  // Kompakt modda diğer ajanların sadece "GÜNCEL POZİSYON" kısmı gönderilir
+  const metin = (m) => (kompakt ? pozisyonOzeti(m.icerik) : m.icerik);
   return `${baglam}
 
 ---
 ${hakemNotuMetni(sonNot)}
 
 ---
-SENİN ÖNCEKİ MESAJIN (Tur ${oncekiTur}):
-${kendi ? kendi.icerik : '(önceki turda mesajın yok)'}
+SENİN ÖNCEKİ ${kompakt ? 'POZİSYONUN' : 'MESAJIN'} (Tur ${kendi ? kendi.tur : oncekiTur}):
+${kendi ? metin(kendi) : '(önceki turda mesajın yok)'}
 
 ---
-DİĞER AJANLARIN MESAJLARI (Tur ${oncekiTur}):
-${digerleri.map((m) => `### ${m.emoji || ''} ${m.ajan}\n${m.icerik}`).join('\n\n')}
+DİĞER AJANLARIN ${kompakt ? 'GÜNCEL POZİSYONLARI' : 'MESAJLARI'}:
+${digerleri.map((m) => `### ${m.emoji || ''} ${m.ajan} (Tur ${m.tur})\n${metin(m)}`).join('\n\n')}
 
 ---
 TUR ${turNo} - MÜNAZARA
@@ -64,7 +79,8 @@ const sonuclar = await Promise.allSettled(durum.ajanlar.map((ajan) => llmCagir({
   model: ajan.model,
   sistem: `Sen "${ajan.ad}" adlı bir yapay zeka ajanısın ve bir veri seti hakkında diğer ajanlarla münazara ediyorsun.\n\n${ajan.persona}\n\n${durum.ortakKurallar}`,
   kullanici: kullaniciMesaji(durum, ajan, turNo),
-  maxToken: ajan.saglayici === 'claude' ? 16000 : ajan.saglayici === 'gemini' ? 8000 : 4000,
+  // Groq ücretsiz katmanı istenen max_tokens'ı da dakikalık limite sayar; bu yüzden düşük tutulur
+  maxToken: ajan.saglayici === 'claude' ? 16000 : ajan.saglayici === 'gemini' ? 8000 : 2500,
   efor: 'medium',
 })));
 

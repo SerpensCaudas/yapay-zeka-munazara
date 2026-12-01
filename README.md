@@ -21,7 +21,7 @@ Manuel Başlat → Ayarlar → Veriyi Oku (Sheets) → Veriyi Özetle → Ajan T
 |---|---|---|---|
 | 📊 Analist | Trend, oran, aykırı değer | Groq · GPT-OSS 120B | Ücretsiz |
 | 🧐 Şüpheci | İddiaları çürütmeye çalışır, veri hatası arar | Google Gemini 2.5 Flash | Ücretsiz |
-| 🎯 Stratejist | Aksiyon önerir | Groq · Qwen 3.8 27B | Ücretsiz |
+| 🎯 Stratejist | Aksiyon önerir | Google Gemini 3.5 Flash-Lite | Ücretsiz |
 | 🔭 Bağlam Uzmanı | Mevsimsellik, sektör bağlamı | Groq · GPT-OSS 20B | Ücretsiz |
 | ⚖️ Hakem | Turları yönetir, final raporu yazar | Google Gemini 2.5 Flash | Ücretsiz |
 

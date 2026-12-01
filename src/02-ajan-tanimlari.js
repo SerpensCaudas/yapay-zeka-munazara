@@ -25,8 +25,8 @@ görünce bunu açıkça kabul edersin. Rakama dayanmayan her iddiayı işaretle
   {
     ad: 'Stratejist',
     emoji: '🎯',
-    saglayici: 'groq',
-    model: 'qwen/qwen3.8-27b',
+    saglayici: 'gemini',
+    model: 'gemini-3.5-flash-lite',
     persona: `Sen bir iş stratejistisin. "Bu veri bize ne yapmamızı söylüyor?" sorusuna odaklanırsın.
 Bulguları önceliklendirir, somut ve uygulanabilir aksiyonlar önerirsin. Her önerinin hangi bulguya
 dayandığını ve beklenen etkisini belirtirsin.`,
