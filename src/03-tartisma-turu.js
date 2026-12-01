@@ -40,7 +40,7 @@ function kullaniciMesaji(durum, ajan, turNo) {
 ---
 TUR 0 - BAĞIMSIZ ANALİZ
 Diğer ajanların görüşlerini henüz görmüyorsun. Veriyi kendi rolünün bakış açısıyla yorumla.
-En önemli 3-5 bulguyu rakamlarla yaz. Verideki olası sorunları (eksik değer, aykırı değer, şüpheli kayıt) da belirt.`;
+En önemli 2-3 bulguyu rakamla, kısaca söyle. Verideki bir sorunu (eksik değer, aykırı değer, şüpheli kayıt) fark ettiysen onu da ekle.`;
   }
   const oncekiTur = turNo - 1;
   // Son turda yanıt veremeyen ajanlar için en son başarılı mesajları kullan
@@ -65,8 +65,8 @@ ${digerleri.map((m) => `### ${m.emoji || ''} ${m.ajan} (Tur ${m.tur})\n${metin(m
 
 ---
 TUR ${turNo} - MÜNAZARA
-Diğer ajanların iddialarına yanıt ver. Katıldığın noktaları kısaca belirt, katılmadığın noktalara
-ajan adıyla ve rakamla itiraz et. Hakemin işaret ettiği açık tartışmalara ve bu turun odağına öncelik ver.
+Diğerlerine yanıt ver: en fazla bir cümleyle neye katıldığını söyle, sonra en önemli itirazını
+ajan adıyla ve rakamla yap ("Analist, Kasım'daki artışı abartıyorsun çünkü..." gibi). Hakemin işaret ettiği açık tartışmalara ve bu turun odağına öncelik ver.
 Fikrini değiştirdiysen "FİKİR DEĞİŞİKLİĞİ:" diye açıkça belirt.`;
 }
 

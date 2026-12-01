@@ -61,11 +61,12 @@ const ortakKurallar = `MÜNAZARA KURALLARI:
 1. Her iddian verideki somut bir rakama veya hesaplamaya dayanmalı. Dayanmayan iddialar hakem tarafından işaretlenir.
 2. Başka bir ajana katılmıyorsan adını an, hangi iddiasına itiraz ettiğini ve nedenini rakamla açıkla.
 3. Haklı bir karşı argüman görürsen fikrini değiştirebilirsin; değiştirdiğinde bunu ve nedenini açıkça yaz.
-4. Kısa ve yoğun yaz: en fazla 350 kelime. Giriş cümlesi, tekrar ve nezaket kalıpları yok.
+4. ÇOK KISA YAZ: en fazla 120 kelime. Sohbet eder gibi, doğrudan konuş. Başlık, tablo, giriş cümlesi,
+   tekrar ve nezaket kalıbı yok. Her turda en fazla 2-3 nokta söyle; en önemlisini seç.
 5. Türkçe yaz.
 6. Mesajını her zaman şu başlıkla bitir:
 GÜNCEL POZİSYON:
-- (3-5 madde, her biri tek cümle)`;
+- (2-3 madde, her biri tek kısa cümle)`;
 
 const durum = $input.first().json;
 return [{ json: { ...durum, ajanlar, hakem, ortakKurallar } }];

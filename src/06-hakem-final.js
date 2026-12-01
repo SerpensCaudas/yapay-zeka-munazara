@@ -45,7 +45,6 @@ const FINAL_SEMASI = {
         additionalProperties: false,
       },
     },
-    fikir_degisiklikleri: { type: 'array', items: { type: 'string' }, description: 'Kim hangi turda neden fikir değiştirdi' },
     aksiyon_onerileri: {
       type: 'array',
       items: {
@@ -60,9 +59,23 @@ const FINAL_SEMASI = {
       },
     },
     veri_uyarilari: { type: 'array', items: { type: 'string' }, description: 'Veri kalitesi sorunları ve analizin sınırları' },
-    ajan_performansi: { type: 'string', description: 'Hangi ajan tartışmaya en çok katkı verdi, hangisi zayıf kaldı (kısa)' },
+    ajan_karnesi: {
+      type: 'array',
+      description: 'Her tartışmacı ajan için hakemin değerlendirmesi',
+      items: {
+        type: 'object',
+        properties: {
+          ajan: { type: 'string' },
+          puan: { type: 'integer', description: '1-10: veriye dayalılık, tartışmaya katkı, doğruluk' },
+          en_iyi_hamlesi: { type: 'string', description: 'En değerli katkısı (en fazla 15 kelime)' },
+          hakemin_elestirisi: { type: 'string', description: 'Hakemin beğenmediği yanı (en fazla 15 kelime)' },
+        },
+        required: ['ajan', 'puan', 'en_iyi_hamlesi', 'hakemin_elestirisi'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['baslik', 'yonetici_ozeti', 'uzlasma_skoru', 'uzlasilan_bulgular', 'tartismali_noktalar', 'fikir_degisiklikleri', 'aksiyon_onerileri', 'veri_uyarilari', 'ajan_performansi'],
+  required: ['baslik', 'yonetici_ozeti', 'uzlasma_skoru', 'uzlasilan_bulgular', 'tartismali_noktalar', 'aksiyon_onerileri', 'veri_uyarilari', 'ajan_karnesi'],
   additionalProperties: false,
 };
 
@@ -83,7 +96,8 @@ Kurallar:
 - Sadece veriyle desteklenen bulguları "uzlaşılan bulgular"a koy. Çoğunluğun söylediği ama verinin desteklemediği şeyi bulgu sayma.
 - Güven skorunu kanıtın gücüne göre ver: tek bir aykırı değere dayanan bulgu düşük, tutarlı çok aylık bir trend yüksek güven alır.
 - Tartışmalı noktalarda tarafları adil özetle, sonra verinin hangi tarafı daha çok desteklediğini söyle.
-- Raporu okuyan kişi veriyi görmemiş bir yönetici; açık ve somut yaz.
+- Raporu okuyan kişi veriyi görmemiş bir yönetici; açık, somut ve KISA yaz. En fazla 5 bulgu, 3 tartışmalı nokta, 4 aksiyon.
+- Her ajanı tarafsızca puanla: veriye dayanan, haklı itiraz eden ajan yüksek; dayanaksız iddia eden, tekrar eden ya da yanılan ajan düşük puan alır.
 Tüm metinleri Türkçe yaz.`,
   kullanici: `${veri}\n\n---\nTAM MÜNAZARA KAYDI:\n\n${tartismaKaydi(durum)}\n\n---\nFinal raporu yaz.`,
 });

@@ -16,7 +16,22 @@ const TUR_SEMASI = {
   type: 'object',
   properties: {
     uzlasma_skoru: { type: 'integer', description: '0-100 arası: ajanların ana bulgularda ne kadar uzlaştığı' },
-    tur_ozeti: { type: 'string', description: 'Bu turda ne oldu, kim kime itiraz etti, kim fikir değiştirdi (en fazla 120 kelime)' },
+    tur_ozeti: { type: 'string', description: 'Bu turun tek cümlelik özeti (en fazla 30 kelime)' },
+    olaylar: {
+      type: 'array',
+      description: 'Bu turda yaşanan en önemli 4-8 olay, sırayla. Bir okuyucu sadece bunu okuyarak turu anlamalı.',
+      items: {
+        type: 'object',
+        properties: {
+          tip: { type: 'string', enum: ['iddia', 'itiraz', 'destek', 'fikir_degisikligi', 'hakem_onay', 'hakem_red'] },
+          kimden: { type: 'string', description: 'Olayı yapan: ajan adı ya da "Hakem"' },
+          kime: { type: 'string', description: 'Hedef ajanın adı; hedef yoksa boş metin' },
+          ozet: { type: 'string', description: 'Ne dendi/ne oldu, en fazla 20 kelime, somut rakamla' },
+        },
+        required: ['tip', 'kimden', 'kime', 'ozet'],
+        additionalProperties: false,
+      },
+    },
     uzlasilan_noktalar: { type: 'array', items: { type: 'string' } },
     acik_tartismalar: { type: 'array', items: { type: 'string' } },
     dayanaksiz_iddialar: {
@@ -30,7 +45,7 @@ const TUR_SEMASI = {
     },
     sonraki_tur_odagi: { type: 'string', description: 'Bir sonraki turda ajanların odaklanması gereken en önemli anlaşmazlık' },
   },
-  required: ['uzlasma_skoru', 'tur_ozeti', 'uzlasilan_noktalar', 'acik_tartismalar', 'dayanaksiz_iddialar', 'sonraki_tur_odagi'],
+  required: ['uzlasma_skoru', 'tur_ozeti', 'olaylar', 'uzlasilan_noktalar', 'acik_tartismalar', 'dayanaksiz_iddialar', 'sonraki_tur_odagi'],
   additionalProperties: false,
 };
 
@@ -52,7 +67,11 @@ Görevin:
 - Ajanların iddialarını veriyle karşılaştırıp doğrulamak. Veriyle çelişen ya da veriye dayanmayan iddiaları "dayanaksiz_iddialar" listesine yazmak.
 - Uzlaşma düzeyini dürüstçe ölçmek: ajanlar aynı şeyi farklı kelimelerle söylüyorsa bu uzlaşmadır; nezaketen "katılıyorum" deyip farklı sonuç çıkarıyorlarsa uzlaşma değildir.
 - Bir sonraki turu en verimli anlaşmazlığa yönlendirmek.
-Tüm metinleri Türkçe yaz.`,
+- Turu bir maç anlatıcısı gibi "olaylar" listesine dökmek: kim ne iddia etti, kim kime itiraz etti, kim kimi destekledi,
+  kim fikir değiştirdi. Kendi kararlarını da olay olarak ekle: veriyle doğruladığın sağlam bir iddia için "hakem_onay",
+  veriye dayanmayan ya da yanlış bir iddia için "hakem_red" (kimden: "Hakem", kime: iddiayı yapan ajan).
+  Her olay en fazla 20 kelime olsun; somut ol ("Şüpheci, Analist'in %18 artış iddiasına Nisan'daki hatalı satır yüzünden itiraz etti" gibi).
+Tüm metinleri Türkçe ve kısa yaz.`,
   kullanici: `${veri}\n\n---\nTARTIŞMA KAYDI (şu ana kadar):\n\n${tartismaKaydi(durum)}\n\n---\nTur ${turNo} az önce bitti. Bu turu değerlendir.`,
 });
 
