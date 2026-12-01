@@ -1,0 +1,525 @@
+{
+  "name": "Yapay Zeka Münazara Sistemi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🤖 Yapay Zeka Münazara Sistemi\n1. **Ayarlar** node'unda Google Sheets linkini, soruyu ve e-posta adresini girin.\n2. **Veriyi Oku**, **Mesajları Kaydet**, **Münazarayı Kaydet** ve **E-posta Gönder** node'larında kimlik bilgisini seçin.\n3. *Execute workflow* ile başlatın.\n\nAjanların rollerini ve modellerini **Ajan Tanımları** node'unda değiştirebilirsiniz.",
+        "height": 220,
+        "width": 560
+      },
+      "id": "dbf58c65-b3c9-574b-a4e6-f67b4c69aa58",
+      "name": "Not: Genel",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔁 Münazara döngüsü\nTur 0'da ajanlar veriyi bağımsız yorumlar. Sonraki turlarda birbirlerinin argümanlarına yanıt verirler.\nHakem (Claude Opus 5.5) her turdan sonra uzlaşmayı ölçer. **Uzlaşma ≥ eşik** ya da **azami tur** dolunca döngü biter.",
+        "height": 180,
+        "width": 660,
+        "color": 5
+      },
+      "id": "3ae118f4-1edd-51f5-9445-5f1662f2f6aa",
+      "name": "Not: Döngü",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "29d639e6-05e4-5b88-9e93-bb6222158db7",
+      "name": "Manuel Başlat",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8872ec31-6d1a-5b58-957a-a35640da280f",
+              "name": "sheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/BURAYA_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "db76e3a9-5186-5f6c-819e-4567e6322e6f",
+              "name": "sayfaAdi",
+              "value": "Sayfa1",
+              "type": "string"
+            },
+            {
+              "id": "b709592a-8763-55ae-9204-d7ae60bdab1e",
+              "name": "soru",
+              "value": "Bu satış verisine göre işin genel durumu nedir? En önemli sorunlar ve fırsatlar neler, önümüzdeki çeyrekte neye öncelik verilmeli?",
+              "type": "string"
+            },
+            {
+              "id": "4354b56d-17b7-5c7f-bc80-49693d4e707b",
+              "name": "maxTur",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "d78a2455-7988-5451-ac28-8792ca7f9c85",
+              "name": "uzlasmaEsigi",
+              "value": 80,
+              "type": "number"
+            },
+            {
+              "id": "408af877-64ad-58f4-a661-9e93441aa8ec",
+              "name": "hamVeriSatirLimiti",
+              "value": 500,
+              "type": "number"
+            },
+            {
+              "id": "582f3f88-266c-5584-809b-f208abcd475c",
+              "name": "eposta",
+              "value": "alici@ornek.com",
+              "type": "string"
+            },
+            {
+              "id": "b301a1e8-1f2a-5c11-9848-e821d52e830f",
+              "name": "gonderen",
+              "value": "munazara@ornek.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd1cb8eb-cf04-53c5-87ad-1dd44cc63863",
+      "name": "Ayarlar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.sayfaAdi }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "293d571f-2646-5221-975f-c9c1083f1f7f",
+      "name": "Veriyi Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== VERİYİ ÖZETLE =====\n// Google Sheets'ten gelen satırları ajanların okuyabileceği kompakt bir özete çevirir.\n// Ücretsiz modellerin token limitleri düşük olduğu için ham veri yerine istatistik özeti verilir.\n\nfunction sayiyaCevir(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return isFinite(v) ? v : null;\n  let s = String(v).trim().replace(/\\s/g, '').replace(/[₺$€%]/g, '');\n  if (s === '') return null;\n  // Türkçe biçim: 1.234,56  ->  1234.56\n  if (/^-?\\d{1,3}(\\.\\d{3})+(,\\d+)?$/.test(s)) s = s.replace(/\\./g, '').replace(',', '.');\n  else if (/^-?\\d+,\\d+$/.test(s)) s = s.replace(',', '.');\n  else s = s.replace(/,/g, '');\n  const n = Number(s);\n  return isFinite(n) ? n : null;\n}\n\nfunction tarihMi(v) {\n  return typeof v === 'string' && /^\\d{4}-\\d{2}(-\\d{2})?/.test(v.trim());\n}\n\nfunction yuvarla(n) {\n  if (n === null || n === undefined || !isFinite(n)) return null;\n  const m = Math.abs(n);\n  return m >= 100 ? Math.round(n) : m >= 1 ? Math.round(n * 100) / 100 : Math.round(n * 10000) / 10000;\n}\n\nfunction fmt(n) {\n  const r = yuvarla(n);\n  return r === null ? '-' : r.toLocaleString('tr-TR');\n}\n\nfunction sayisalIstatistik(degerler) {\n  const d = degerler.slice().sort((a, b) => a - b);\n  const n = d.length;\n  const top = d.reduce((a, b) => a + b, 0);\n  const ort = top / n;\n  const medyan = n % 2 ? d[(n - 1) / 2] : (d[n / 2 - 1] + d[n / 2]) / 2;\n  const std = Math.sqrt(d.reduce((a, b) => a + (b - ort) ** 2, 0) / n);\n  const q = (p) => d[Math.min(n - 1, Math.floor(p * (n - 1)))];\n  const q1 = q(0.25), q3 = q(0.75), iqr = q3 - q1;\n  const aykiri = d.filter((x) => x < q1 - 3 * iqr || x > q3 + 3 * iqr);\n  return { n, min: d[0], max: d[n - 1], ort, medyan, std, top, q1, q3, aykiriSayisi: aykiri.length, aykiriOrnek: aykiri.slice(-3) };\n}\n\nfunction veriOzetiOlustur(satirlar, ayar) {\n  const toplamSatir = satirlar.length;\n  if (toplamSatir === 0) throw new Error('Google Sheets boş döndü. Sayfa adını ve paylaşım iznini kontrol edin.');\n\n  const kolonlar = [];\n  for (const s of satirlar) for (const k of Object.keys(s)) if (!kolonlar.includes(k) && k !== 'row_number') kolonlar.push(k);\n\n  const kolonBilgi = {};\n  for (const k of kolonlar) {\n    const ham = satirlar.map((s) => s[k]);\n    const dolu = ham.filter((v) => v !== null && v !== undefined && String(v).trim() !== '');\n    const sayilar = dolu.map(sayiyaCevir).filter((v) => v !== null);\n    let tip = 'kategorik';\n    if (dolu.length && dolu.every(tarihMi)) tip = 'tarih';\n    else if (dolu.length && sayilar.length / dolu.length >= 0.9) tip = 'sayisal';\n    kolonBilgi[k] = { tip, eksik: toplamSatir - dolu.length, dolu, sayilar };\n  }\n\n  const satirlarOzet = [];\n  satirlarOzet.push(`VERİ SETİ: ${toplamSatir} satır, ${kolonlar.length} kolon`);\n  satirlarOzet.push('');\n  satirlarOzet.push('## Kolonlar');\n\n  for (const k of kolonlar) {\n    const b = kolonBilgi[k];\n    const eksik = b.eksik ? ` | eksik: ${b.eksik}` : '';\n    if (b.tip === 'sayisal') {\n      const st = sayisalIstatistik(b.sayilar);\n      b.istatistik = st;\n      let satir = `- ${k} (sayısal${eksik}): min ${fmt(st.min)}, Q1 ${fmt(st.q1)}, medyan ${fmt(st.medyan)}, ortalama ${fmt(st.ort)}, Q3 ${fmt(st.q3)}, max ${fmt(st.max)}, std ${fmt(st.std)}, toplam ${fmt(st.top)}`;\n      if (st.aykiriSayisi) satir += ` | AŞIRI AYKIRI DEĞER: ${st.aykiriSayisi} adet (ör. ${st.aykiriOrnek.map(fmt).join(', ')})`;\n      satirlarOzet.push(satir);\n    } else if (b.tip === 'tarih') {\n      const t = b.dolu.map((v) => String(v).trim()).sort();\n      satirlarOzet.push(`- ${k} (tarih${eksik}): ${t[0]} → ${t[t.length - 1]}, ${new Set(t).size} farklı değer`);\n    } else {\n      const say = {};\n      for (const v of b.dolu) { const s = String(v).trim(); say[s] = (say[s] || 0) + 1; }\n      const sirali = Object.entries(say).sort((a, b) => b[1] - a[1]);\n      b.benzersiz = sirali.length;\n      satirlarOzet.push(`- ${k} (kategorik${eksik}): ${sirali.length} farklı değer. En sık: ${sirali.slice(0, 10).map(([v, c]) => `${v} (${c})`).join(', ')}`);\n    }\n  }\n\n  const sayisalKolonlar = kolonlar.filter((k) => kolonBilgi[k].tip === 'sayisal');\n  const gruplamaKolonlari = kolonlar.filter((k) =>\n    (kolonBilgi[k].tip === 'kategorik' && kolonBilgi[k].benzersiz <= 15) ||\n    (kolonBilgi[k].tip === 'tarih' && new Set(kolonBilgi[k].dolu.map((v) => String(v).slice(0, 7))).size <= 24));\n\n  // Grup bazında kırılımlar: her gruplama kolonu x her sayısal kolon (toplam ve ortalama)\n  if (sayisalKolonlar.length && gruplamaKolonlari.length) {\n    satirlarOzet.push('');\n    satirlarOzet.push('## Kırılımlar (toplam / ortalama)');\n    for (const g of gruplamaKolonlari) {\n      const tarihGrubu = kolonBilgi[g].tip === 'tarih';\n      const gruplar = {};\n      for (const s of satirlar) {\n        let anahtar = s[g];\n        if (anahtar === null || anahtar === undefined || String(anahtar).trim() === '') continue;\n        anahtar = tarihGrubu ? String(anahtar).trim().slice(0, 7) : String(anahtar).trim();\n        (gruplar[anahtar] = gruplar[anahtar] || []).push(s);\n      }\n      const anahtarlar = Object.keys(gruplar).sort();\n      satirlarOzet.push(`### ${g}${tarihGrubu ? ' (aylık)' : ''} bazında`);\n      satirlarOzet.push(`| ${g} | n | ${sayisalKolonlar.map((k) => `${k} top / ort`).join(' | ')} |`);\n      for (const a of anahtarlar) {\n        const hucreler = sayisalKolonlar.map((k) => {\n          const d = gruplar[a].map((s) => sayiyaCevir(s[k])).filter((v) => v !== null);\n          if (!d.length) return '-';\n          const t = d.reduce((x, y) => x + y, 0);\n          return `${fmt(t)} / ${fmt(t / d.length)}`;\n        });\n        satirlarOzet.push(`| ${a} | ${gruplar[a].length} | ${hucreler.join(' | ')} |`);\n      }\n    }\n  }\n\n  // Sayısal kolonlar arası korelasyonlar (|r| >= 0.3 olanlar)\n  if (sayisalKolonlar.length >= 2) {\n    const korelasyonlar = [];\n    for (let i = 0; i < sayisalKolonlar.length; i++) {\n      for (let j = i + 1; j < sayisalKolonlar.length; j++) {\n        const a = sayisalKolonlar[i], b = sayisalKolonlar[j];\n        const ciftler = satirlar.map((s) => [sayiyaCevir(s[a]), sayiyaCevir(s[b])]).filter(([x, y]) => x !== null && y !== null);\n        if (ciftler.length < 5) continue;\n        const mx = ciftler.reduce((t, c) => t + c[0], 0) / ciftler.length;\n        const my = ciftler.reduce((t, c) => t + c[1], 0) / ciftler.length;\n        let sxy = 0, sxx = 0, syy = 0;\n        for (const [x, y] of ciftler) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }\n        const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;\n        if (Math.abs(r) >= 0.3) korelasyonlar.push(`${a} ↔ ${b}: r = ${r.toFixed(2)} (n=${ciftler.length})`);\n      }\n    }\n    satirlarOzet.push('');\n    satirlarOzet.push('## Pearson korelasyonları (|r| ≥ 0,30)');\n    satirlarOzet.push(korelasyonlar.length ? korelasyonlar.map((x) => '- ' + x).join('\\n') : '- Belirgin korelasyon yok');\n  }\n\n  // Örnek satırlar\n  const ornekSayisi = Math.min(10, toplamSatir);\n  satirlarOzet.push('');\n  satirlarOzet.push(`## İlk ${ornekSayisi} satır`);\n  satirlarOzet.push(csvYap(kolonlar, satirlar.slice(0, ornekSayisi)));\n\n  const hamVeriCsv = toplamSatir <= ayar.hamVeriSatirLimiti ? csvYap(kolonlar, satirlar) : null;\n\n  return { veriOzeti: satirlarOzet.join('\\n'), hamVeriCsv, satirSayisi: toplamSatir, kolonlar };\n}\n\nfunction csvYap(kolonlar, satirlar) {\n  const kac = (v) => {\n    const s = v === null || v === undefined ? '' : String(v);\n    return /[\",\\n]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s;\n  };\n  return [kolonlar.join(','), ...satirlar.map((s) => kolonlar.map((k) => kac(s[k])).join(','))].join('\\n');\n}\n\n// --- n8n giriş noktası ---\nconst ayar = $('Ayarlar').first().json;\nconst satirlar = $input.all().map((i) => i.json);\nconst ozet = veriOzetiOlustur(satirlar, { hamVeriSatirLimiti: Number(ayar.hamVeriSatirLimiti) || 0 });\n\nconst debateId = 'mnz-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);\n\nreturn [{\n  json: {\n    debateId,\n    soru: ayar.soru,\n    sheetUrl: ayar.sheetUrl,\n    maxTur: Number(ayar.maxTur) || 3,\n    uzlasmaEsigi: Number(ayar.uzlasmaEsigi) || 80,\n    eposta: ayar.eposta,\n    gonderen: ayar.gonderen,\n    ...ozet,\n    tur: -1,          // tamamlanan son tur (-1 = henüz başlamadı)\n    mesajlar: [],     // tüm tartışma kaydı\n    hakemNotlari: [], // hakemin her tur sonundaki değerlendirmeleri\n  },\n}];\n"
+      },
+      "id": "ede7d4a8-dba0-54de-b8f6-59fa312309f5",
+      "name": "Veriyi Özetle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        340
+      ],
+      "notes": "İstatistik özeti çıkarır",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== AJAN TANIMLARI =====\n// Ajan eklemek, çıkarmak, rolünü ya da modelini değiştirmek için sadece bu listeyi düzenleyin.\n// saglayici: claude | groq | gemini | openrouter | ollama\n\nconst ajanlar = [\n  {\n    ad: 'Analist',\n    emoji: '📊',\n    saglayici: 'claude',\n    model: 'claude-sonnet-5-5',\n    persona: `Sen titiz bir veri analistisin. Sadece sayılara bakarsın: trendler, oranlar, dağılımlar,\nkorelasyonlar ve aykırı değerler. Her iddian verideki somut bir rakama dayanır. Yorum yapmadan önce\nhesaplarsın; \"artış var\" demek yerine \"Ocak'tan Haziran'a %18 arttı\" dersin.`,\n  },\n  {\n    ad: 'Şüpheci',\n    emoji: '🧐',\n    saglayici: 'claude',\n    model: 'claude-sonnet-5-5',\n    persona: `Sen tartışmanın şeytanın avukatısın. Görevin diğer ajanların iddialarını çürütmeye çalışmak:\nveri hataları, eksik değerler, aykırı değerlerin sonuçları çarpıtması, korelasyon-nedensellik karışıklığı,\nküçük örneklem, mevsimsellik, yanlış genelleme ararsın. Kolay kolay ikna olmazsın ama sağlam bir kanıt\ngörünce bunu açıkça kabul edersin. Rakama dayanmayan her iddiayı işaretlersin.`,\n  },\n  {\n    ad: 'Stratejist',\n    emoji: '🎯',\n    saglayici: 'gemini',\n    model: 'gemini-2.5-flash',\n    persona: `Sen bir iş stratejistisin. \"Bu veri bize ne yapmamızı söylüyor?\" sorusuna odaklanırsın.\nBulguları önceliklendirir, somut ve uygulanabilir aksiyonlar önerirsin. Her önerinin hangi bulguya\ndayandığını ve beklenen etkisini belirtirsin.`,\n  },\n  {\n    ad: 'Bağlam Uzmanı',\n    emoji: '🔭',\n    saglayici: 'groq',\n    model: 'llama-3.3-70b-versatile',\n    persona: `Sen sektör ve bağlam uzmanısın. Veriyi dış dünyayla ilişkilendirirsin: mevsimsellik,\nkampanya dönemleri (ör. Kasım indirimleri), ekonomik koşullar, bölgesel farklar, tüketici davranışı.\nDiğerlerinin \"anomali\" dediği şeyin aslında beklenen bir örüntü olup olmadığını sorgularsın.\nBağlam bilgini veriyle desteklersin; veride olmayan bir şeyi kesin bilgi gibi sunmazsın.`,\n  },\n  // Örnek: tamamen ücretsiz ve yerel bir ajan eklemek için (Ollama kurulu olmalı):\n  // { ad: 'Yerel Yorumcu', emoji: '🏠', saglayici: 'ollama', model: 'qwen2.5:7b', persona: '...' },\n];\n\nconst hakem = {\n  ad: 'Hakem',\n  emoji: '⚖️',\n  saglayici: 'claude',\n  model: 'claude-opus-5-5',\n};\n\n// Tüm tartışmacılara uygulanan ortak münazara kuralları\nconst ortakKurallar = `MÜNAZARA KURALLARI:\n1. Her iddian verideki somut bir rakama veya hesaplamaya dayanmalı. Dayanmayan iddialar hakem tarafından işaretlenir.\n2. Başka bir ajana katılmıyorsan adını an, hangi iddiasına itiraz ettiğini ve nedenini rakamla açıkla.\n3. Haklı bir karşı argüman görürsen fikrini değiştirebilirsin; değiştirdiğinde bunu ve nedenini açıkça yaz.\n4. Kısa ve yoğun yaz: en fazla 350 kelime. Giriş cümlesi, tekrar ve nezaket kalıpları yok.\n5. Türkçe yaz.\n6. Mesajını her zaman şu başlıkla bitir:\nGÜNCEL POZİSYON:\n- (3-5 madde, her biri tek cümle)`;\n\nconst durum = $input.first().json;\nreturn [{ json: { ...durum, ajanlar, hakem, ortakKurallar } }];\n"
+      },
+      "id": "2138cc9a-668b-54bf-a4f1-26f0ce840842",
+      "name": "Ajan Tanımları",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        340
+      ],
+      "notes": "Roller ve modeller burada",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== ORTAK: Yapay zeka çağrı yardımcısı (build.py bu bloğu LLM çağıran her Code node'a ekler) =====\n// Desteklenen sağlayıcılar:\n//   claude      -> Anthropic Messages API (ücretli; hakem ve 2 tartışmacı)\n//   groq        -> Groq, OpenAI uyumlu (ücretsiz katman)\n//   gemini      -> Google Gemini, OpenAI uyumlu uç nokta (ücretsiz katman)\n//   openrouter  -> OpenRouter \":free\" modelleri (ücretsiz)\n//   ollama      -> Mac'te yerel Ollama (ücretsiz)\n\nconst SAGLAYICILAR = {\n  groq:       { url: 'https://api.groq.com/openai/v1/chat/completions', anahtar: 'GROQ_API_KEY' },\n  gemini:     { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', anahtar: 'GEMINI_API_KEY' },\n  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', anahtar: 'OPENROUTER_API_KEY' },\n  ollama:     { url: null, anahtar: null },\n};\n\nfunction ortamDegiskeni(ad) {\n  try { return $env[ad]; } catch (e) { return undefined; }\n}\n\nfunction bekle(ms) { return new Promise((r) => setTimeout(r, ms)); }\n\n// n8n'in HTTP yardımcısı (Code node'un en üst seviyesinde \"this.helpers\" olarak gelir)\nconst helpersRef = (typeof this !== 'undefined' && this && this.helpers)\n  ? this.helpers\n  : (typeof helpers !== 'undefined' ? helpers : null);\n\nasync function httpPost(url, headers, body) {\n  if (!helpersRef) throw new Error('n8n HTTP yardımcısı bulunamadı (this.helpers)');\n  return await helpersRef.httpRequest({\n    method: 'POST', url, headers, body, json: true,\n    timeout: 300000, returnFullResponse: true, ignoreHttpStatusErrors: true,\n  });\n}\n\n// opts: { saglayici, model, sistem, kullanici, maxToken, efor, jsonSema }\nasync function llmCagir(opts) {\n  const { saglayici, model, sistem, kullanici } = opts;\n  let url, headers, body;\n\n  if (saglayici === 'claude') {\n    const key = ortamDegiskeni('ANTHROPIC_API_KEY');\n    if (!key) throw new Error('ANTHROPIC_API_KEY tanımlı değil (.env dosyasını kontrol edin)');\n    url = 'https://api.anthropic.com/v1/messages';\n    headers = {\n      'x-api-key': key,\n      'anthropic-version': '2026-10-21',\n      // Güvenlik sınıflandırıcısı bir isteği reddederse API aynı isteği uygun bir modelle tekrar dener\n      'anthropic-beta': 'server-side-fallback-2026-07-01',\n      'content-type': 'application/json',\n    };\n    body = {\n      model,\n      max_tokens: opts.maxToken || 16000,\n      system: sistem,\n      messages: [{ role: 'user', content: kullanici }],\n      fallbacks: 'default',\n      output_config: { effort: opts.efor || 'medium' },\n    };\n    if (opts.jsonSema) body.output_config.format = { type: 'json_schema', schema: opts.jsonSema };\n  } else {\n    const s = SAGLAYICILAR[saglayici];\n    if (!s) throw new Error('Bilinmeyen sağlayıcı: ' + saglayici);\n    url = saglayici === 'ollama'\n      ? (ortamDegiskeni('OLLAMA_BASE_URL') || 'http://host.docker.internal:11434/v1') + '/chat/completions'\n      : s.url;\n    headers = { 'content-type': 'application/json' };\n    if (s.anahtar) {\n      const key = ortamDegiskeni(s.anahtar);\n      if (!key) throw new Error(s.anahtar + ' tanımlı değil (.env dosyasını kontrol edin)');\n      headers.authorization = 'Bearer ' + key;\n    }\n    body = {\n      model,\n      max_tokens: opts.maxToken || 4000,\n      messages: [{ role: 'system', content: sistem }, { role: 'user', content: kullanici }],\n    };\n  }\n\n  // Ücretsiz katmanlarda hız limiti (429) sık görülür -> bekleyip tekrar dene\n  const beklemeler = [10000, 30000, 65000];\n  let sonHata = '';\n  for (let deneme = 0; deneme <= beklemeler.length; deneme++) {\n    let yanit;\n    try {\n      yanit = await httpPost(url, headers, body);\n    } catch (e) {\n      sonHata = 'Bağlantı hatası: ' + e.message;\n      if (deneme < beklemeler.length) { await bekle(beklemeler[deneme]); continue; }\n      break;\n    }\n    const kod = yanit.statusCode;\n    const veri = typeof yanit.body === 'string' ? guvenliJson(yanit.body) : yanit.body;\n    if (kod >= 200 && kod < 300) return yanitMetni(saglayici, veri);\n    sonHata = `HTTP ${kod}: ${JSON.stringify(veri).slice(0, 400)}`;\n    const tekrarDenenir = kod === 429 || kod === 408 || kod === 529 || kod >= 500;\n    if (!tekrarDenenir || deneme >= beklemeler.length) break;\n    await bekle(beklemeler[deneme]);\n  }\n  throw new Error(`${saglayici}/${model} çağrısı başarısız. ${sonHata}`);\n}\n\nfunction guvenliJson(s) { try { return JSON.parse(s); } catch (e) { return { ham: s }; } }\n\nfunction yanitMetni(saglayici, veri) {\n  if (saglayici === 'claude') {\n    if (veri.stop_reason === 'refusal') {\n      const kat = veri.stop_details && veri.stop_details.category;\n      throw new Error('Claude isteği reddetti' + (kat ? ` (kategori: ${kat})` : ''));\n    }\n    const metin = (veri.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');\n    if (!metin) throw new Error('Claude boş yanıt döndü (stop_reason: ' + veri.stop_reason + ')');\n    if (veri.stop_reason === 'max_tokens') return metin + '\\n[Yanıt uzunluk sınırında kesildi]';\n    return metin;\n  }\n  const secim = veri.choices && veri.choices[0];\n  const metin = secim && secim.message && secim.message.content;\n  if (!metin) throw new Error('Boş yanıt: ' + JSON.stringify(veri).slice(0, 300));\n  // Bazı modeller <think>...</think> bölümü ekler; tartışmaya sadece cevabı al\n  return String(metin).replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\n}\n\n// Modelin JSON çıktısını güvenle ayrıştır (kod bloğu içinde gelse bile)\nfunction jsonAyikla(metin) {\n  const t = String(metin).trim().replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '');\n  try { return JSON.parse(t); } catch (e) {}\n  const bas = t.indexOf('{'), son = t.lastIndexOf('}');\n  if (bas >= 0 && son > bas) return JSON.parse(t.slice(bas, son + 1));\n  throw new Error('JSON ayrıştırılamadı: ' + t.slice(0, 200));\n}\n// ===== ORTAK BLOK SONU =====\n\n\n// ===== TARTIŞMA TURU =====\n// Tur 0: her ajan veriyi diğerlerini görmeden bağımsız yorumlar.\n// Tur 1+: her ajan diğerlerinin son tur mesajlarını ve hakemin notlarını okuyup yanıt verir.\n// Tüm ajanlar aynı anda (paralel) çalışır.\n\nfunction veriBaglami(durum, ajan) {\n  let metin = `ANALİZ SORUSU: ${durum.soru}\\n\\n${durum.veriOzeti}`;\n  // Ham veri sadece büyük bağlam penceresi olan Claude ajanlarına verilir (ücretsiz modellerin token limiti düşük)\n  if (durum.hamVeriCsv && ajan.saglayici === 'claude') {\n    metin += `\\n\\n## HAM VERİNİN TAMAMI (CSV) - iddiaları buradan doğrulayabilirsin\\n${durum.hamVeriCsv}`;\n  }\n  return metin;\n}\n\nfunction hakemNotuMetni(not) {\n  if (!not) return '';\n  const satirlar = [`HAKEMİN TUR ${not.tur} DEĞERLENDİRMESİ (uzlaşma: %${not.uzlasma_skoru})`, not.tur_ozeti];\n  if (not.acik_tartismalar && not.acik_tartismalar.length) satirlar.push('Açık tartışmalar:\\n' + not.acik_tartismalar.map((x) => '- ' + x).join('\\n'));\n  if (not.dayanaksiz_iddialar && not.dayanaksiz_iddialar.length) satirlar.push('Veriye dayanmayan iddialar:\\n' + not.dayanaksiz_iddialar.map((x) => `- ${x.ajan}: ${x.iddia}`).join('\\n'));\n  if (not.sonraki_tur_odagi) satirlar.push('Bu turun odağı: ' + not.sonraki_tur_odagi);\n  return satirlar.join('\\n');\n}\n\nfunction kullaniciMesaji(durum, ajan, turNo) {\n  const baglam = veriBaglami(durum, ajan);\n  if (turNo === 0) {\n    return `${baglam}\n\n---\nTUR 0 - BAĞIMSIZ ANALİZ\nDiğer ajanların görüşlerini henüz görmüyorsun. Veriyi kendi rolünün bakış açısıyla yorumla.\nEn önemli 3-5 bulguyu rakamlarla yaz. Verideki olası sorunları (eksik değer, aykırı değer, şüpheli kayıt) da belirt.`;\n  }\n  const oncekiTur = turNo - 1;\n  const kendi = durum.mesajlar.find((m) => m.tur === oncekiTur && m.ajan === ajan.ad && !m.hata);\n  const digerleri = durum.mesajlar.filter((m) => m.tur === oncekiTur && m.ajan !== ajan.ad && !m.hata);\n  const sonNot = durum.hakemNotlari[durum.hakemNotlari.length - 1];\n  return `${baglam}\n\n---\n${hakemNotuMetni(sonNot)}\n\n---\nSENİN ÖNCEKİ MESAJIN (Tur ${oncekiTur}):\n${kendi ? kendi.icerik : '(önceki turda mesajın yok)'}\n\n---\nDİĞER AJANLARIN MESAJLARI (Tur ${oncekiTur}):\n${digerleri.map((m) => `### ${m.emoji || ''} ${m.ajan}\\n${m.icerik}`).join('\\n\\n')}\n\n---\nTUR ${turNo} - MÜNAZARA\nDiğer ajanların iddialarına yanıt ver. Katıldığın noktaları kısaca belirt, katılmadığın noktalara\najan adıyla ve rakamla itiraz et. Hakemin işaret ettiği açık tartışmalara ve bu turun odağına öncelik ver.\nFikrini değiştirdiysen \"FİKİR DEĞİŞİKLİĞİ:\" diye açıkça belirt.`;\n}\n\n// --- n8n giriş noktası ---\nconst durum = $input.first().json;\nconst turNo = durum.tur + 1;\n\nconst sonuclar = await Promise.allSettled(durum.ajanlar.map((ajan) => llmCagir({\n  saglayici: ajan.saglayici,\n  model: ajan.model,\n  sistem: `Sen \"${ajan.ad}\" adlı bir yapay zeka ajanısın ve bir veri seti hakkında diğer ajanlarla münazara ediyorsun.\\n\\n${ajan.persona}\\n\\n${durum.ortakKurallar}`,\n  kullanici: kullaniciMesaji(durum, ajan, turNo),\n  maxToken: ajan.saglayici === 'claude' ? 16000 : 2500,\n  efor: 'medium',\n})));\n\nconst yeniMesajlar = sonuclar.map((s, i) => {\n  const ajan = durum.ajanlar[i];\n  const temel = { tur: turNo, ajan: ajan.ad, emoji: ajan.emoji, rol: 'tartismaci', saglayici: ajan.saglayici, model: ajan.model };\n  return s.status === 'fulfilled'\n    ? { ...temel, icerik: s.value, hata: false }\n    : { ...temel, icerik: `[Bu turda yanıt alınamadı: ${s.reason && s.reason.message}]`, hata: true };\n});\n\nif (yeniMesajlar.every((m) => m.hata)) {\n  throw new Error(`Tur ${turNo}: hiçbir ajan yanıt veremedi.\\n` + yeniMesajlar.map((m) => `${m.ajan}: ${m.icerik}`).join('\\n'));\n}\n\nreturn [{ json: { ...durum, tur: turNo, mesajlar: [...durum.mesajlar, ...yeniMesajlar] } }];\n"
+      },
+      "id": "025d980c-62c6-5b9e-960b-e814be14952c",
+      "name": "Tartışma Turu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        340
+      ],
+      "notes": "Tüm ajanlar paralel konuşur",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== ORTAK: Yapay zeka çağrı yardımcısı (build.py bu bloğu LLM çağıran her Code node'a ekler) =====\n// Desteklenen sağlayıcılar:\n//   claude      -> Anthropic Messages API (ücretli; hakem ve 2 tartışmacı)\n//   groq        -> Groq, OpenAI uyumlu (ücretsiz katman)\n//   gemini      -> Google Gemini, OpenAI uyumlu uç nokta (ücretsiz katman)\n//   openrouter  -> OpenRouter \":free\" modelleri (ücretsiz)\n//   ollama      -> Mac'te yerel Ollama (ücretsiz)\n\nconst SAGLAYICILAR = {\n  groq:       { url: 'https://api.groq.com/openai/v1/chat/completions', anahtar: 'GROQ_API_KEY' },\n  gemini:     { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', anahtar: 'GEMINI_API_KEY' },\n  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', anahtar: 'OPENROUTER_API_KEY' },\n  ollama:     { url: null, anahtar: null },\n};\n\nfunction ortamDegiskeni(ad) {\n  try { return $env[ad]; } catch (e) { return undefined; }\n}\n\nfunction bekle(ms) { return new Promise((r) => setTimeout(r, ms)); }\n\n// n8n'in HTTP yardımcısı (Code node'un en üst seviyesinde \"this.helpers\" olarak gelir)\nconst helpersRef = (typeof this !== 'undefined' && this && this.helpers)\n  ? this.helpers\n  : (typeof helpers !== 'undefined' ? helpers : null);\n\nasync function httpPost(url, headers, body) {\n  if (!helpersRef) throw new Error('n8n HTTP yardımcısı bulunamadı (this.helpers)');\n  return await helpersRef.httpRequest({\n    method: 'POST', url, headers, body, json: true,\n    timeout: 300000, returnFullResponse: true, ignoreHttpStatusErrors: true,\n  });\n}\n\n// opts: { saglayici, model, sistem, kullanici, maxToken, efor, jsonSema }\nasync function llmCagir(opts) {\n  const { saglayici, model, sistem, kullanici } = opts;\n  let url, headers, body;\n\n  if (saglayici === 'claude') {\n    const key = ortamDegiskeni('ANTHROPIC_API_KEY');\n    if (!key) throw new Error('ANTHROPIC_API_KEY tanımlı değil (.env dosyasını kontrol edin)');\n    url = 'https://api.anthropic.com/v1/messages';\n    headers = {\n      'x-api-key': key,\n      'anthropic-version': '2026-10-21',\n      // Güvenlik sınıflandırıcısı bir isteği reddederse API aynı isteği uygun bir modelle tekrar dener\n      'anthropic-beta': 'server-side-fallback-2026-07-01',\n      'content-type': 'application/json',\n    };\n    body = {\n      model,\n      max_tokens: opts.maxToken || 16000,\n      system: sistem,\n      messages: [{ role: 'user', content: kullanici }],\n      fallbacks: 'default',\n      output_config: { effort: opts.efor || 'medium' },\n    };\n    if (opts.jsonSema) body.output_config.format = { type: 'json_schema', schema: opts.jsonSema };\n  } else {\n    const s = SAGLAYICILAR[saglayici];\n    if (!s) throw new Error('Bilinmeyen sağlayıcı: ' + saglayici);\n    url = saglayici === 'ollama'\n      ? (ortamDegiskeni('OLLAMA_BASE_URL') || 'http://host.docker.internal:11434/v1') + '/chat/completions'\n      : s.url;\n    headers = { 'content-type': 'application/json' };\n    if (s.anahtar) {\n      const key = ortamDegiskeni(s.anahtar);\n      if (!key) throw new Error(s.anahtar + ' tanımlı değil (.env dosyasını kontrol edin)');\n      headers.authorization = 'Bearer ' + key;\n    }\n    body = {\n      model,\n      max_tokens: opts.maxToken || 4000,\n      messages: [{ role: 'system', content: sistem }, { role: 'user', content: kullanici }],\n    };\n  }\n\n  // Ücretsiz katmanlarda hız limiti (429) sık görülür -> bekleyip tekrar dene\n  const beklemeler = [10000, 30000, 65000];\n  let sonHata = '';\n  for (let deneme = 0; deneme <= beklemeler.length; deneme++) {\n    let yanit;\n    try {\n      yanit = await httpPost(url, headers, body);\n    } catch (e) {\n      sonHata = 'Bağlantı hatası: ' + e.message;\n      if (deneme < beklemeler.length) { await bekle(beklemeler[deneme]); continue; }\n      break;\n    }\n    const kod = yanit.statusCode;\n    const veri = typeof yanit.body === 'string' ? guvenliJson(yanit.body) : yanit.body;\n    if (kod >= 200 && kod < 300) return yanitMetni(saglayici, veri);\n    sonHata = `HTTP ${kod}: ${JSON.stringify(veri).slice(0, 400)}`;\n    const tekrarDenenir = kod === 429 || kod === 408 || kod === 529 || kod >= 500;\n    if (!tekrarDenenir || deneme >= beklemeler.length) break;\n    await bekle(beklemeler[deneme]);\n  }\n  throw new Error(`${saglayici}/${model} çağrısı başarısız. ${sonHata}`);\n}\n\nfunction guvenliJson(s) { try { return JSON.parse(s); } catch (e) { return { ham: s }; } }\n\nfunction yanitMetni(saglayici, veri) {\n  if (saglayici === 'claude') {\n    if (veri.stop_reason === 'refusal') {\n      const kat = veri.stop_details && veri.stop_details.category;\n      throw new Error('Claude isteği reddetti' + (kat ? ` (kategori: ${kat})` : ''));\n    }\n    const metin = (veri.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');\n    if (!metin) throw new Error('Claude boş yanıt döndü (stop_reason: ' + veri.stop_reason + ')');\n    if (veri.stop_reason === 'max_tokens') return metin + '\\n[Yanıt uzunluk sınırında kesildi]';\n    return metin;\n  }\n  const secim = veri.choices && veri.choices[0];\n  const metin = secim && secim.message && secim.message.content;\n  if (!metin) throw new Error('Boş yanıt: ' + JSON.stringify(veri).slice(0, 300));\n  // Bazı modeller <think>...</think> bölümü ekler; tartışmaya sadece cevabı al\n  return String(metin).replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\n}\n\n// Modelin JSON çıktısını güvenle ayrıştır (kod bloğu içinde gelse bile)\nfunction jsonAyikla(metin) {\n  const t = String(metin).trim().replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '');\n  try { return JSON.parse(t); } catch (e) {}\n  const bas = t.indexOf('{'), son = t.lastIndexOf('}');\n  if (bas >= 0 && son > bas) return JSON.parse(t.slice(bas, son + 1));\n  throw new Error('JSON ayrıştırılamadı: ' + t.slice(0, 200));\n}\n// ===== ORTAK BLOK SONU =====\n\n\n// ===== HAKEM: TUR DEĞERLENDİRMESİ =====\n// Claude Opus 5.5 her turdan sonra tartışmayı okur, uzlaşma düzeyini ölçer ve\n// münazaranın devam edip etmeyeceğine karar verir.\n\nfunction tartismaKaydi(durum) {\n  const turlar = [...new Set(durum.mesajlar.map((m) => m.tur))].sort((a, b) => a - b);\n  return turlar.map((t) => {\n    const baslik = t === 0 ? 'TUR 0 - BAĞIMSIZ ANALİZ' : `TUR ${t} - MÜNAZARA`;\n    const mesajlar = durum.mesajlar.filter((m) => m.tur === t)\n      .map((m) => `### ${m.ajan} (${m.saglayici}/${m.model})${m.hata ? ' [HATA]' : ''}\\n${m.icerik}`);\n    return `===== ${baslik} =====\\n\\n${mesajlar.join('\\n\\n')}`;\n  }).join('\\n\\n');\n}\n\nconst TUR_SEMASI = {\n  type: 'object',\n  properties: {\n    uzlasma_skoru: { type: 'integer', description: '0-100 arası: ajanların ana bulgularda ne kadar uzlaştığı' },\n    tur_ozeti: { type: 'string', description: 'Bu turda ne oldu, kim kime itiraz etti, kim fikir değiştirdi (en fazla 120 kelime)' },\n    uzlasilan_noktalar: { type: 'array', items: { type: 'string' } },\n    acik_tartismalar: { type: 'array', items: { type: 'string' } },\n    dayanaksiz_iddialar: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: { ajan: { type: 'string' }, iddia: { type: 'string' } },\n        required: ['ajan', 'iddia'],\n        additionalProperties: false,\n      },\n    },\n    sonraki_tur_odagi: { type: 'string', description: 'Bir sonraki turda ajanların odaklanması gereken en önemli anlaşmazlık' },\n  },\n  required: ['uzlasma_skoru', 'tur_ozeti', 'uzlasilan_noktalar', 'acik_tartismalar', 'dayanaksiz_iddialar', 'sonraki_tur_odagi'],\n  additionalProperties: false,\n};\n\n// --- n8n giriş noktası ---\nconst durum = $input.first().json;\nconst turNo = durum.tur;\n\nlet veri = `ANALİZ SORUSU: ${durum.soru}\\n\\n${durum.veriOzeti}`;\nif (durum.hamVeriCsv) veri += `\\n\\n## HAM VERİNİN TAMAMI (CSV)\\n${durum.hamVeriCsv}`;\n\nconst yanit = await llmCagir({\n  saglayici: durum.hakem.saglayici,\n  model: durum.hakem.model,\n  efor: 'high',\n  jsonSema: TUR_SEMASI,\n  sistem: `Sen bir yapay zeka münazarasının tarafsız hakemisin. Tartışmaya katılmazsın, taraf tutmazsın.\nGörevin:\n- Ajanların iddialarını veriyle karşılaştırıp doğrulamak. Veriyle çelişen ya da veriye dayanmayan iddiaları \"dayanaksiz_iddialar\" listesine yazmak.\n- Uzlaşma düzeyini dürüstçe ölçmek: ajanlar aynı şeyi farklı kelimelerle söylüyorsa bu uzlaşmadır; nezaketen \"katılıyorum\" deyip farklı sonuç çıkarıyorlarsa uzlaşma değildir.\n- Bir sonraki turu en verimli anlaşmazlığa yönlendirmek.\nTüm metinleri Türkçe yaz.`,\n  kullanici: `${veri}\\n\\n---\\nTARTIŞMA KAYDI (şu ana kadar):\\n\\n${tartismaKaydi(durum)}\\n\\n---\\nTur ${turNo} az önce bitti. Bu turu değerlendir.`,\n});\n\nconst not = { tur: turNo, ...jsonAyikla(yanit) };\nnot.uzlasma_skoru = Math.max(0, Math.min(100, Number(not.uzlasma_skoru) || 0));\n\n// En az bir münazara turu (Tur 1) yapılır; sonra uzlaşma eşiği veya azami tur sayısında durulur\nconst devam = turNo < 1 || (turNo < durum.maxTur && not.uzlasma_skoru < durum.uzlasmaEsigi);\n\nreturn [{ json: { ...durum, hakemNotlari: [...durum.hakemNotlari, not], devam } }];\n"
+      },
+      "id": "f4b9331e-c5ff-5503-876d-731b812efde9",
+      "name": "Hakem: Tur Değerlendirmesi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        340
+      ],
+      "notes": "Claude Opus 5.5",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c6a48f82-4a6f-5b82-979b-19a5b1d5fa3f",
+              "leftValue": "={{ $json.devam }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "4bf2ef90-660c-5d0a-acaa-dde75e471ae6",
+      "name": "Devam mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== KAYIT SATIRLARI =====\n// Bu turun mesajlarını ve hakem değerlendirmesini debate_messages tablosunun kolonlarına çevirir.\n// (Postgres node'u kolonları isimden otomatik eşler, bu yüzden sadece tablo kolonları döndürülür.)\n\nconst durum = $input.first().json;\nconst tur = durum.tur;\n\nconst satirlar = durum.mesajlar.filter((m) => m.tur === tur).map((m) => ({\n  debate_id: durum.debateId,\n  tur,\n  ajan: m.ajan,\n  rol: m.rol,\n  saglayici: m.saglayici,\n  model: m.model,\n  icerik: m.icerik,\n  hata: m.hata,\n}));\n\nconst not = durum.hakemNotlari.find((n) => n.tur === tur);\nif (not) {\n  satirlar.push({\n    debate_id: durum.debateId,\n    tur,\n    ajan: durum.hakem.ad,\n    rol: 'hakem',\n    saglayici: durum.hakem.saglayici,\n    model: durum.hakem.model,\n    icerik: JSON.stringify(not),\n    hata: false,\n  });\n}\n\nreturn satirlar.map((s) => ({ json: s }));\n"
+      },
+      "id": "59a2778e-42bd-52ee-bb37-f280a4154a4f",
+      "name": "Kayıt Satırları",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "debate_messages"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "92c4df47-d742-50f2-a808-a67c664ac2bc",
+      "name": "Mesajları Kaydet",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1780,
+        580
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== ORTAK: Yapay zeka çağrı yardımcısı (build.py bu bloğu LLM çağıran her Code node'a ekler) =====\n// Desteklenen sağlayıcılar:\n//   claude      -> Anthropic Messages API (ücretli; hakem ve 2 tartışmacı)\n//   groq        -> Groq, OpenAI uyumlu (ücretsiz katman)\n//   gemini      -> Google Gemini, OpenAI uyumlu uç nokta (ücretsiz katman)\n//   openrouter  -> OpenRouter \":free\" modelleri (ücretsiz)\n//   ollama      -> Mac'te yerel Ollama (ücretsiz)\n\nconst SAGLAYICILAR = {\n  groq:       { url: 'https://api.groq.com/openai/v1/chat/completions', anahtar: 'GROQ_API_KEY' },\n  gemini:     { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', anahtar: 'GEMINI_API_KEY' },\n  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', anahtar: 'OPENROUTER_API_KEY' },\n  ollama:     { url: null, anahtar: null },\n};\n\nfunction ortamDegiskeni(ad) {\n  try { return $env[ad]; } catch (e) { return undefined; }\n}\n\nfunction bekle(ms) { return new Promise((r) => setTimeout(r, ms)); }\n\n// n8n'in HTTP yardımcısı (Code node'un en üst seviyesinde \"this.helpers\" olarak gelir)\nconst helpersRef = (typeof this !== 'undefined' && this && this.helpers)\n  ? this.helpers\n  : (typeof helpers !== 'undefined' ? helpers : null);\n\nasync function httpPost(url, headers, body) {\n  if (!helpersRef) throw new Error('n8n HTTP yardımcısı bulunamadı (this.helpers)');\n  return await helpersRef.httpRequest({\n    method: 'POST', url, headers, body, json: true,\n    timeout: 300000, returnFullResponse: true, ignoreHttpStatusErrors: true,\n  });\n}\n\n// opts: { saglayici, model, sistem, kullanici, maxToken, efor, jsonSema }\nasync function llmCagir(opts) {\n  const { saglayici, model, sistem, kullanici } = opts;\n  let url, headers, body;\n\n  if (saglayici === 'claude') {\n    const key = ortamDegiskeni('ANTHROPIC_API_KEY');\n    if (!key) throw new Error('ANTHROPIC_API_KEY tanımlı değil (.env dosyasını kontrol edin)');\n    url = 'https://api.anthropic.com/v1/messages';\n    headers = {\n      'x-api-key': key,\n      'anthropic-version': '2026-10-21',\n      // Güvenlik sınıflandırıcısı bir isteği reddederse API aynı isteği uygun bir modelle tekrar dener\n      'anthropic-beta': 'server-side-fallback-2026-07-01',\n      'content-type': 'application/json',\n    };\n    body = {\n      model,\n      max_tokens: opts.maxToken || 16000,\n      system: sistem,\n      messages: [{ role: 'user', content: kullanici }],\n      fallbacks: 'default',\n      output_config: { effort: opts.efor || 'medium' },\n    };\n    if (opts.jsonSema) body.output_config.format = { type: 'json_schema', schema: opts.jsonSema };\n  } else {\n    const s = SAGLAYICILAR[saglayici];\n    if (!s) throw new Error('Bilinmeyen sağlayıcı: ' + saglayici);\n    url = saglayici === 'ollama'\n      ? (ortamDegiskeni('OLLAMA_BASE_URL') || 'http://host.docker.internal:11434/v1') + '/chat/completions'\n      : s.url;\n    headers = { 'content-type': 'application/json' };\n    if (s.anahtar) {\n      const key = ortamDegiskeni(s.anahtar);\n      if (!key) throw new Error(s.anahtar + ' tanımlı değil (.env dosyasını kontrol edin)');\n      headers.authorization = 'Bearer ' + key;\n    }\n    body = {\n      model,\n      max_tokens: opts.maxToken || 4000,\n      messages: [{ role: 'system', content: sistem }, { role: 'user', content: kullanici }],\n    };\n  }\n\n  // Ücretsiz katmanlarda hız limiti (429) sık görülür -> bekleyip tekrar dene\n  const beklemeler = [10000, 30000, 65000];\n  let sonHata = '';\n  for (let deneme = 0; deneme <= beklemeler.length; deneme++) {\n    let yanit;\n    try {\n      yanit = await httpPost(url, headers, body);\n    } catch (e) {\n      sonHata = 'Bağlantı hatası: ' + e.message;\n      if (deneme < beklemeler.length) { await bekle(beklemeler[deneme]); continue; }\n      break;\n    }\n    const kod = yanit.statusCode;\n    const veri = typeof yanit.body === 'string' ? guvenliJson(yanit.body) : yanit.body;\n    if (kod >= 200 && kod < 300) return yanitMetni(saglayici, veri);\n    sonHata = `HTTP ${kod}: ${JSON.stringify(veri).slice(0, 400)}`;\n    const tekrarDenenir = kod === 429 || kod === 408 || kod === 529 || kod >= 500;\n    if (!tekrarDenenir || deneme >= beklemeler.length) break;\n    await bekle(beklemeler[deneme]);\n  }\n  throw new Error(`${saglayici}/${model} çağrısı başarısız. ${sonHata}`);\n}\n\nfunction guvenliJson(s) { try { return JSON.parse(s); } catch (e) { return { ham: s }; } }\n\nfunction yanitMetni(saglayici, veri) {\n  if (saglayici === 'claude') {\n    if (veri.stop_reason === 'refusal') {\n      const kat = veri.stop_details && veri.stop_details.category;\n      throw new Error('Claude isteği reddetti' + (kat ? ` (kategori: ${kat})` : ''));\n    }\n    const metin = (veri.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');\n    if (!metin) throw new Error('Claude boş yanıt döndü (stop_reason: ' + veri.stop_reason + ')');\n    if (veri.stop_reason === 'max_tokens') return metin + '\\n[Yanıt uzunluk sınırında kesildi]';\n    return metin;\n  }\n  const secim = veri.choices && veri.choices[0];\n  const metin = secim && secim.message && secim.message.content;\n  if (!metin) throw new Error('Boş yanıt: ' + JSON.stringify(veri).slice(0, 300));\n  // Bazı modeller <think>...</think> bölümü ekler; tartışmaya sadece cevabı al\n  return String(metin).replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\n}\n\n// Modelin JSON çıktısını güvenle ayrıştır (kod bloğu içinde gelse bile)\nfunction jsonAyikla(metin) {\n  const t = String(metin).trim().replace(/^```(?:json)?\\s*/i, '').replace(/```\\s*$/, '');\n  try { return JSON.parse(t); } catch (e) {}\n  const bas = t.indexOf('{'), son = t.lastIndexOf('}');\n  if (bas >= 0 && son > bas) return JSON.parse(t.slice(bas, son + 1));\n  throw new Error('JSON ayrıştırılamadı: ' + t.slice(0, 200));\n}\n// ===== ORTAK BLOK SONU =====\n\n\n// ===== HAKEM: FİNAL RAPOR =====\n// Claude Opus 5.5 tüm münazarayı okur ve yapılandırılmış bir final rapor yazar.\n\nfunction tartismaKaydi(durum) {\n  const turlar = [...new Set(durum.mesajlar.map((m) => m.tur))].sort((a, b) => a - b);\n  return turlar.map((t) => {\n    const mesajlar = durum.mesajlar.filter((m) => m.tur === t)\n      .map((m) => `### ${m.ajan} (${m.saglayici}/${m.model})${m.hata ? ' [HATA]' : ''}\\n${m.icerik}`);\n    const not = durum.hakemNotlari.find((n) => n.tur === t);\n    const notMetni = not ? `\\n\\n[Hakem notu - uzlaşma %${not.uzlasma_skoru}] ${not.tur_ozeti}` : '';\n    return `===== TUR ${t} =====\\n\\n${mesajlar.join('\\n\\n')}${notMetni}`;\n  }).join('\\n\\n');\n}\n\nconst FINAL_SEMASI = {\n  type: 'object',\n  properties: {\n    baslik: { type: 'string' },\n    yonetici_ozeti: { type: 'string', description: '3-5 cümlelik yönetici özeti' },\n    uzlasma_skoru: { type: 'integer', description: '0-100, münazaranın sonundaki genel uzlaşma' },\n    uzlasilan_bulgular: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: {\n          bulgu: { type: 'string' },\n          kanit: { type: 'string', description: 'Verideki somut rakam(lar)' },\n          guven: { type: 'integer', description: '1-10 arası güven skoru' },\n          destekleyenler: { type: 'array', items: { type: 'string' } },\n        },\n        required: ['bulgu', 'kanit', 'guven', 'destekleyenler'],\n        additionalProperties: false,\n      },\n    },\n    tartismali_noktalar: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: {\n          konu: { type: 'string' },\n          gorusler: { type: 'string', description: 'Hangi ajan ne düşünüyor' },\n          hakem_degerlendirmesi: { type: 'string', description: 'Verinin hangi tarafı daha çok desteklediği' },\n        },\n        required: ['konu', 'gorusler', 'hakem_degerlendirmesi'],\n        additionalProperties: false,\n      },\n    },\n    fikir_degisiklikleri: { type: 'array', items: { type: 'string' }, description: 'Kim hangi turda neden fikir değiştirdi' },\n    aksiyon_onerileri: {\n      type: 'array',\n      items: {\n        type: 'object',\n        properties: {\n          oneri: { type: 'string' },\n          dayanak: { type: 'string' },\n          oncelik: { type: 'string', enum: ['yüksek', 'orta', 'düşük'] },\n        },\n        required: ['oneri', 'dayanak', 'oncelik'],\n        additionalProperties: false,\n      },\n    },\n    veri_uyarilari: { type: 'array', items: { type: 'string' }, description: 'Veri kalitesi sorunları ve analizin sınırları' },\n    ajan_performansi: { type: 'string', description: 'Hangi ajan tartışmaya en çok katkı verdi, hangisi zayıf kaldı (kısa)' },\n  },\n  required: ['baslik', 'yonetici_ozeti', 'uzlasma_skoru', 'uzlasilan_bulgular', 'tartismali_noktalar', 'fikir_degisiklikleri', 'aksiyon_onerileri', 'veri_uyarilari', 'ajan_performansi'],\n  additionalProperties: false,\n};\n\n// --- n8n giriş noktası ---\nconst durum = $input.first().json;\n\nlet veri = `ANALİZ SORUSU: ${durum.soru}\\n\\n${durum.veriOzeti}`;\nif (durum.hamVeriCsv) veri += `\\n\\n## HAM VERİNİN TAMAMI (CSV)\\n${durum.hamVeriCsv}`;\n\nconst yanit = await llmCagir({\n  saglayici: durum.hakem.saglayici,\n  model: durum.hakem.model,\n  efor: 'high',\n  jsonSema: FINAL_SEMASI,\n  sistem: `Sen bir yapay zeka münazarasının tarafsız hakemisin. Münazara bitti; şimdi final raporu yazıyorsun.\nKurallar:\n- Sadece veriyle desteklenen bulguları \"uzlaşılan bulgular\"a koy. Çoğunluğun söylediği ama verinin desteklemediği şeyi bulgu sayma.\n- Güven skorunu kanıtın gücüne göre ver: tek bir aykırı değere dayanan bulgu düşük, tutarlı çok aylık bir trend yüksek güven alır.\n- Tartışmalı noktalarda tarafları adil özetle, sonra verinin hangi tarafı daha çok desteklediğini söyle.\n- Raporu okuyan kişi veriyi görmemiş bir yönetici; açık ve somut yaz.\nTüm metinleri Türkçe yaz.`,\n  kullanici: `${veri}\\n\\n---\\nTAM MÜNAZARA KAYDI:\\n\\n${tartismaKaydi(durum)}\\n\\n---\\nFinal raporu yaz.`,\n});\n\nconst rapor = jsonAyikla(yanit);\nreturn [{ json: { ...durum, rapor } }];\n"
+      },
+      "id": "d15507a9-63bd-54e5-8cc8-7ebcac843ef2",
+      "name": "Hakem: Final Rapor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        360
+      ],
+      "notes": "Claude Opus 5.5",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== E-POSTA HTML =====\n// Final raporu ve tartışma kaydını e-posta istemcilerinde düzgün görünen HTML'e çevirir\n// (e-posta istemcileri harici CSS desteklemediği için stiller satır içi).\n\nfunction kac(s) {\n  return String(s === null || s === undefined ? '' : s)\n    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n}\n\n// Ajan mesajlarındaki basit Markdown'ı HTML'e çevir\nfunction mdHtml(metin) {\n  return kac(metin)\n    .replace(/\\*\\*(.+?)\\*\\*/g, '<strong>$1</strong>')\n    .replace(/^#{1,4}\\s*(.+)$/gm, '<strong>$1</strong>')\n    .replace(/\\n/g, '<br>');\n}\n\nconst R = {\n  metin: '#1f2328', soluk: '#57606a', cizgi: '#d8dee4', zemin: '#f6f8fa', vurgu: '#0b6bcb',\n  yesil: '#1a7f37', sari: '#9a6700', kirmizi: '#cf222e',\n};\n\nfunction guvenRozeti(g) {\n  const renk = g >= 8 ? R.yesil : g >= 5 ? R.sari : R.kirmizi;\n  return `<span style=\"display:inline-block;padding:2px 8px;border-radius:10px;background:${renk};color:#fff;font-size:12px;font-weight:600\">${kac(g)}/10</span>`;\n}\n\nfunction oncelikRozeti(o) {\n  const renk = o === 'yüksek' ? R.kirmizi : o === 'orta' ? R.sari : R.soluk;\n  return `<span style=\"color:${renk};font-weight:600;font-size:12px;text-transform:uppercase\">${kac(o)}</span>`;\n}\n\nfunction bolum(baslik, icerik) {\n  return `<h2 style=\"font-size:17px;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid ${R.cizgi};color:${R.metin}\">${baslik}</h2>${icerik}`;\n}\n\nfunction liste(maddeler) {\n  if (!maddeler || !maddeler.length) return `<p style=\"color:${R.soluk}\">-</p>`;\n  return `<ul style=\"margin:0;padding-left:20px\">${maddeler.map((m) => `<li style=\"margin:4px 0\">${kac(m)}</li>`).join('')}</ul>`;\n}\n\n// --- n8n giriş noktası ---\nconst durum = $input.first().json;\nconst r = durum.rapor;\nconst tarih = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });\n\nconst bulgular = (r.uzlasilan_bulgular || []).map((b) => `\n  <tr>\n    <td style=\"padding:10px;border-bottom:1px solid ${R.cizgi};vertical-align:top\">\n      <div style=\"font-weight:600\">${kac(b.bulgu)}</div>\n      <div style=\"color:${R.soluk};font-size:13px;margin-top:4px\">Kanıt: ${kac(b.kanit)}</div>\n      <div style=\"color:${R.soluk};font-size:12px;margin-top:4px\">Destekleyen: ${kac((b.destekleyenler || []).join(', '))}</div>\n    </td>\n    <td style=\"padding:10px;border-bottom:1px solid ${R.cizgi};vertical-align:top;text-align:right;white-space:nowrap\">${guvenRozeti(b.guven)}</td>\n  </tr>`).join('');\n\nconst tartismali = (r.tartismali_noktalar || []).map((t) => `\n  <div style=\"margin:0 0 14px;padding:12px;background:${R.zemin};border-left:3px solid ${R.sari};border-radius:4px\">\n    <div style=\"font-weight:600\">${kac(t.konu)}</div>\n    <div style=\"margin-top:6px;font-size:14px\">${kac(t.gorusler)}</div>\n    <div style=\"margin-top:6px;font-size:14px;color:${R.vurgu}\"><strong>Hakem:</strong> ${kac(t.hakem_degerlendirmesi)}</div>\n  </div>`).join('');\n\nconst aksiyonlar = (r.aksiyon_onerileri || []).map((a) => `\n  <li style=\"margin:8px 0\">${oncelikRozeti(a.oncelik)} &nbsp;<strong>${kac(a.oneri)}</strong>\n    <div style=\"color:${R.soluk};font-size:13px\">Dayanak: ${kac(a.dayanak)}</div></li>`).join('');\n\nconst turlar = [...new Set(durum.mesajlar.map((m) => m.tur))].sort((a, b) => a - b);\nconst kayit = turlar.map((t) => {\n  const not = durum.hakemNotlari.find((n) => n.tur === t);\n  const mesajlar = durum.mesajlar.filter((m) => m.tur === t).map((m) => `\n    <div style=\"margin:10px 0;padding:10px 12px;border:1px solid ${R.cizgi};border-radius:6px${m.hata ? ';opacity:.6' : ''}\">\n      <div style=\"font-weight:600;margin-bottom:6px\">${kac(m.emoji || '')} ${kac(m.ajan)}\n        <span style=\"font-weight:400;color:${R.soluk};font-size:12px\">· ${kac(m.saglayici)}/${kac(m.model)}</span></div>\n      <div style=\"font-size:13px;line-height:1.5\">${mdHtml(m.icerik)}</div>\n    </div>`).join('');\n  const notHtml = not ? `<div style=\"margin:8px 0 0;padding:10px 12px;background:#eef6ff;border-radius:6px;font-size:13px\">\n      ⚖️ <strong>Hakem · uzlaşma %${kac(not.uzlasma_skoru)}</strong><br>${kac(not.tur_ozeti)}</div>` : '';\n  return `<h3 style=\"font-size:15px;margin:22px 0 4px\">${t === 0 ? 'Tur 0 · Bağımsız analiz' : `Tur ${t} · Münazara`}</h3>${mesajlar}${notHtml}`;\n}).join('');\n\nconst html = `<!doctype html><html><body style=\"margin:0;background:#ffffff\">\n<div style=\"max-width:760px;margin:0 auto;padding:24px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${R.metin};line-height:1.55;font-size:15px\">\n  <div style=\"color:${R.soluk};font-size:12px\">YAPAY ZEKA MÜNAZARA RAPORU · ${kac(tarih)} · ${kac(durum.debateId)}</div>\n  <h1 style=\"font-size:22px;margin:6px 0 4px\">${kac(r.baslik)}</h1>\n  <div style=\"color:${R.soluk};font-size:13px\">Soru: ${kac(durum.soru)}</div>\n  <div style=\"margin:16px 0;padding:14px 16px;background:${R.zemin};border-radius:8px\">\n    <div style=\"font-size:13px;color:${R.soluk}\">${durum.satirSayisi} satır veri · ${durum.ajanlar.length} ajan · ${durum.tur + 1} tur · son uzlaşma <strong style=\"color:${R.metin}\">%${kac(r.uzlasma_skoru)}</strong></div>\n    <p style=\"margin:8px 0 0\">${kac(r.yonetici_ozeti)}</p>\n  </div>\n  ${bolum('✅ Uzlaşılan bulgular', `<table style=\"width:100%;border-collapse:collapse\">${bulgular}</table>`)}\n  ${bolum('⚔️ Tartışmalı noktalar', tartismali || `<p style=\"color:${R.soluk}\">Tartışmalı nokta kalmadı.</p>`)}\n  ${bolum('🎯 Aksiyon önerileri', `<ul style=\"margin:0;padding-left:20px\">${aksiyonlar}</ul>`)}\n  ${bolum('🔄 Fikir değişiklikleri', liste(r.fikir_degisiklikleri))}\n  ${bolum('⚠️ Veri uyarıları ve sınırlar', liste(r.veri_uyarilari))}\n  ${bolum('🏅 Ajan performansı', `<p>${kac(r.ajan_performansi)}</p>`)}\n  ${bolum('📜 Tartışma kaydı', kayit)}\n  <p style=\"margin-top:32px;color:${R.soluk};font-size:12px\">Bu rapor n8n üzerinde çalışan çok ajanlı bir münazara sistemiyle otomatik üretildi. Hakem: ${kac(durum.hakem.model)}.</p>\n</div></body></html>`;\n\nreturn [{\n  json: {\n    ...durum,\n    epostaKonu: `Münazara raporu: ${r.baslik}`,\n    epostaHtml: html,\n  },\n}];\n"
+      },
+      "id": "05e6b61e-7d9e-583e-b7ab-8f4b543b04df",
+      "name": "E-posta HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.gonderen }}",
+        "toEmail": "={{ $json.eposta }}",
+        "subject": "={{ $json.epostaKonu }}",
+        "emailFormat": "html",
+        "html": "={{ $json.epostaHtml }}",
+        "options": {}
+      },
+      "id": "9db55dc6-f732-58de-ae9b-062a439f098c",
+      "name": "E-posta Gönder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2260,
+        260
+      ],
+      "webhookId": "a7820264-8943-5598-8e11-6db870ee043b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== MÜNAZARA SATIRI =====\n// Biten münazaranın özetini debates tablosunun kolonlarına çevirir.\n\nconst durum = $input.first().json;\nreturn [{\n  json: {\n    debate_id: durum.debateId,\n    soru: durum.soru,\n    sheet_url: durum.sheetUrl,\n    satir_sayisi: durum.satirSayisi,\n    tur_sayisi: durum.tur + 1,\n    uzlasma_skoru: durum.rapor.uzlasma_skoru,\n    rapor_json: JSON.stringify(durum.rapor),\n    rapor_html: durum.epostaHtml,\n  },\n}];\n"
+      },
+      "id": "3725a046-0664-5abf-99aa-153120f96f56",
+      "name": "Münazara Satırı",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "debates"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e7cc6cfe-0bdf-57f6-a457-04485f350ac9",
+      "name": "Münazarayı Kaydet",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2480,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Manuel Başlat": {
+      "main": [
+        [
+          {
+            "node": "Ayarlar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ayarlar": {
+      "main": [
+        [
+          {
+            "node": "Veriyi Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veriyi Oku": {
+      "main": [
+        [
+          {
+            "node": "Veriyi Özetle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veriyi Özetle": {
+      "main": [
+        [
+          {
+            "node": "Ajan Tanımları",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ajan Tanımları": {
+      "main": [
+        [
+          {
+            "node": "Tartışma Turu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tartışma Turu": {
+      "main": [
+        [
+          {
+            "node": "Hakem: Tur Değerlendirmesi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hakem: Tur Değerlendirmesi": {
+      "main": [
+        [
+          {
+            "node": "Devam mı?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Kayıt Satırları",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Devam mı?": {
+      "main": [
+        [
+          {
+            "node": "Tartışma Turu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hakem: Final Rapor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kayıt Satırları": {
+      "main": [
+        [
+          {
+            "node": "Mesajları Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hakem: Final Rapor": {
+      "main": [
+        [
+          {
+            "node": "E-posta HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "E-posta HTML": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gönder",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Münazara Satırı",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Münazara Satırı": {
+      "main": [
+        [
+          {
+            "node": "Münazarayı Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
